@@ -1,0 +1,13 @@
+# R session / workspace state
+.RData
+.Rhistory
+.Rproj.user/
+*.Rproj
+
+# Regenerated analysis objects (rebuilt by running the pipeline)
+output/*.rds
+output/AnansiTrial2_cleaned.csv
+
+# OS cruft
+.DS_Store
+Thumbs.db
