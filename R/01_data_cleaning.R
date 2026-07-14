@@ -16,7 +16,11 @@
 # =============================================================================
 
 # ---- Source setup ----
-source(file.path(dirname(sys.frame(1)$ofile %||% "."), "00_setup.R"))
+# FIX TO TR COMMENT: sys.frame(1) fails when the script is run in a plain/global R session
+# (e.g. Emacs ESS) rather than sourced in RStudio. sys.frame(0) resolves the
+# path in that case (falls back to "." via %||% when ofile is unset).
+# source(file.path(dirname(sys.frame(1)$ofile %||% "."), "00_setup.R"))
+source(file.path(dirname(sys.frame(0)$ofile %||% "."), "00_setup.R"))
 
 # Initialise cleaning log
 log_entries <- list()
@@ -528,11 +532,18 @@ compute_alpha <- function(data, items, timepoint_label) {
   if (nrow(sub) < 10) return(NULL)
 
   a <- psych::alpha(sub, check.keys = FALSE)
+
+  # FIX TO TR COMMENT: also report the greatest lower bound (glb) to reliability. The glb
+  # is a tighter (higher) lower bound on reliability than Cronbach's alpha, which
+  # assumes tau-equivalence; both are reported since alpha remains conventional.
+  glb <- tryCatch(psych::glb(sub)$glb.max, error = function(e) NA_real_)
+
   list(
     timepoint   = timepoint_label,
     n           = nrow(sub),
     raw_alpha   = a$total$raw_alpha,
     std_alpha   = a$total$std.alpha,
+    glb         = glb,
     item_stats  = a$item.stats,
     alpha_drop  = a$alpha.drop
   )
@@ -551,8 +562,8 @@ for (scale_name in c("PHQ-8", "GAD-7", "SWEMWBS")) {
     if (!is.null(result)) {
       key <- paste(scale_name, tp, sep = "_")
       psychometrics[[key]] <- result
-      add_log("1.10", sprintf("%s at %s: α = %.3f (n = %d)",
-        scale_name, tp, result$raw_alpha, result$n))
+      add_log("1.10", sprintf("%s at %s: α = %.3f, glb = %.3f (n = %d)",
+        scale_name, tp, result$raw_alpha, result$glb, result$n))
     }
   }
 }

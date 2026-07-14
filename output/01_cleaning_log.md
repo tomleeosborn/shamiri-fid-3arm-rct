@@ -1,5 +1,5 @@
 # Step 1: Data Cleaning Log
-Generated: 2026-03-02 06:36:42.268536
+Generated: 2026-07-14 01:04:14.782934
 
 [1.1] Loading raw data...
 [1.1] Dimensions: 5704 rows x 50 columns
@@ -40,18 +40,18 @@ Generated: 2026-03-02 06:36:42.268536
 [1.9] Duplicate Participant_ID × Time combinations: 0
 [1.9] Structural integrity checks complete.
 [1.10] Computing psychometric properties...
-[1.10] PHQ-8 at Baseline: α = 0.689 (n = 1249)
-[1.10] PHQ-8 at Midpoint: α = 0.730 (n = 1055)
-[1.10] PHQ-8 at Endpoint: α = 0.760 (n = 1078)
-[1.10] PHQ-8 at 1-Month FU: α = 0.790 (n = 1131)
-[1.10] GAD-7 at Baseline: α = 0.734 (n = 1246)
-[1.10] GAD-7 at Midpoint: α = 0.777 (n = 1055)
-[1.10] GAD-7 at Endpoint: α = 0.794 (n = 1071)
-[1.10] GAD-7 at 1-Month FU: α = 0.814 (n = 1144)
-[1.10] SWEMWBS at Baseline: α = 0.665 (n = 1273)
-[1.10] SWEMWBS at Midpoint: α = 0.749 (n = 1066)
-[1.10] SWEMWBS at Endpoint: α = 0.745 (n = 1054)
-[1.10] SWEMWBS at 1-Month FU: α = 0.807 (n = 1114)
+[1.10] PHQ-8 at Baseline: α = 0.689, glb = 0.740 (n = 1249)
+[1.10] PHQ-8 at Midpoint: α = 0.730, glb = 0.741 (n = 1055)
+[1.10] PHQ-8 at Endpoint: α = 0.760, glb = 0.787 (n = 1078)
+[1.10] PHQ-8 at 1-Month FU: α = 0.790, glb = 0.836 (n = 1131)
+[1.10] GAD-7 at Baseline: α = 0.734, glb = 0.774 (n = 1246)
+[1.10] GAD-7 at Midpoint: α = 0.777, glb = 0.802 (n = 1055)
+[1.10] GAD-7 at Endpoint: α = 0.794, glb = 0.839 (n = 1071)
+[1.10] GAD-7 at 1-Month FU: α = 0.814, glb = 0.841 (n = 1144)
+[1.10] SWEMWBS at Baseline: α = 0.665, glb = 0.707 (n = 1273)
+[1.10] SWEMWBS at Midpoint: α = 0.749, glb = 0.769 (n = 1066)
+[1.10] SWEMWBS at Endpoint: α = 0.745, glb = 0.764 (n = 1054)
+[1.10] SWEMWBS at 1-Month FU: α = 0.807, glb = 0.835 (n = 1114)
 [1.10] Baseline inter-scale correlations:
 [1.11] Generating clean dataset...
 [1.11] Age grand mean: 15.34 (used for centering)

@@ -78,8 +78,9 @@ emmeans::emm_options(
 DIR_ROOT    <- normalizePath(file.path(dirname(
   rstudioapi::getSourceEditorContext()$path), ".."), mustWork = FALSE)
 
-# Fallback if not running in RStudio
-if (!dir.exists(DIR_ROOT)) {
+# Fallback if not running in RStudio (FIX TO TR COMMENT: guard on object existence, since
+# DIR_ROOT is undefined outside RStudio where getSourceEditorContext() returns NULL)
+if (!exists("DIR_ROOT") || !dir.exists(DIR_ROOT)) {
   DIR_ROOT <- normalizePath("..", mustWork = FALSE)
 }
 
@@ -91,12 +92,18 @@ dir.create(DIR_OUTPUT, showWarnings = FALSE, recursive = TRUE)
 FILE_RAW    <- file.path(DIR_DATA, "AnansiTrial2_long.csv")
 
 # ---- Shamiri Visual Identity: Color Constants ----
-SHAMIRI_NAVY     <- "#132964"
-SHAMIRI_LILAC    <- "#9A8EE6"
-SHAMIRI_OFFWHITE <- "#FAF9FE"
-SHAMIRI_MAGENTA  <- "#D91892"
+# Perceptually-uniform palette (FIX TO TR COMMENT): the original magenta/lilac had
+# much higher luminance & chroma than navy, which made the corresponding groups
+# "jump out" in statistical graphics. These keep the Shamiri hues but equalise
+# chroma/luminance against the navy reference (#132964) so no group is visually
+# over-weighted. See Zeileis, Hornik & Murrell (2009), Comput Stat Data Anal.
+# Original brand colours retained in comments for reference / non-analytical use.
+SHAMIRI_NAVY     <- "#132964"   # reference colour (unchanged)
+SHAMIRI_LILAC    <- "#9A9EE7"   # was #9A8EE6 — chroma matched to navy
+SHAMIRI_OFFWHITE <- "#F9F8FF"   # was #FAF9FE — nudged toward the navy
+SHAMIRI_MAGENTA  <- "#E185D3"   # was #D91892 — luminance reduced
 
-# Never use Electric Lime (#B8E91A) in analytical figures
+# Never use Electric Lime (#B8E91A) from Shamiri brand  in analytical figures
 
 # ---- Condition color scales ----
 CONDITION_LEVELS <- c("TAU", "Centralized", "Decentralized")
@@ -115,20 +122,26 @@ scale_fill_shamiri  <- scale_fill_manual(values = CONDITION_COLORS)
 # ---- Typography: Urbanist ----
 font_add_google("Urbanist", family = "Urbanist")
 showtext_auto()
+# IMPORTANT: pin showtext's rendering resolution to the same dpi we save at
+# (FIG_DPI = 300 below). Without this, showtext renders text at its 96-dpi
+# default while ggsave lays the figure out at 300 dpi, so every label comes out
+# at roughly 96/300 ≈ 1/3 of its intended size — the "fonts are tiny" problem.
+showtext_opts(dpi = 300)
 
 # ---- Custom ggplot theme ----
-theme_shamiri <- function(base_size = 12) {
+theme_shamiri <- function(base_size = 14) {
   theme_minimal(base_size = base_size, base_family = "Urbanist") +
     theme(
-      # Text
-      plot.title       = element_text(face = "bold", size = rel(1.2),
+      # Text — explicit ABSOLUTE point sizes so nothing renders below ~12pt.
+      # (Relative sizing previously shrank axis/legend text well under 12pt.)
+      plot.title       = element_text(face = "bold", size = 17,
                                        color = SHAMIRI_NAVY),
-      plot.subtitle    = element_text(size = rel(0.9), color = "grey40"),
-      axis.title       = element_text(face = "plain", color = SHAMIRI_NAVY),
-      axis.text        = element_text(color = "grey30"),
+      plot.subtitle    = element_text(size = 13, color = "grey40"),
+      axis.title       = element_text(face = "plain", size = 14, color = SHAMIRI_NAVY),
+      axis.text        = element_text(size = 12, color = "grey30"),
       legend.title     = element_text(face = "bold", color = SHAMIRI_NAVY,
-                                       size = rel(0.9)),
-      legend.text      = element_text(color = "grey30"),
+                                       size = 13),
+      legend.text      = element_text(size = 12, color = "grey30"),
 
       # Axes
       axis.line        = element_line(color = SHAMIRI_NAVY, linewidth = 0.3),
@@ -146,7 +159,7 @@ theme_shamiri <- function(base_size = 12) {
       panel.background  = element_rect(fill = "white", color = NA),
       plot.background   = element_rect(fill = "white", color = NA),
       strip.background  = element_rect(fill = SHAMIRI_OFFWHITE, color = NA),
-      strip.text        = element_text(face = "bold", color = SHAMIRI_NAVY)
+      strip.text        = element_text(face = "bold", size = 13, color = SHAMIRI_NAVY)
     )
 }
 
@@ -203,19 +216,27 @@ pool_estimates <- function(estimates, ses) {
 }
 
 # ---- Robust Rubin's-rules pooling with Barnard–Rubin df ----
+# FIX TO TR COMMENT: derive df_obs from the complete-data df internally (obs = FALSE),
+# use the minimum supplied df, and warn on heterogeneous dfs (TR review of pool_rubin).
 # Returns a one-row tibble; designed for use inside dplyr::group_modify().
 # Inputs:
 #   estimates: per-imputation point estimates
 #   ses:       per-imputation standard errors (same length as estimates)
-#   dfs:       per-imputation residual df (optional). If supplied and finite,
-#              uses the Barnard–Rubin (1999) df combination of df_old (the
-#              classic large-m limit) with the mean per-imputation df_obs.
-#              Otherwise df is set to Inf and CIs use a normal approximation.
+#   dfs:       per-imputation residual df (optional). Per TR review: these are
+#              normally the COMPLETE-data df (df_com = n - k, or Kenward-Roger /
+#              Satterthwaite df) as extracted from the fits in 05. The Barnard–
+#              Rubin (1999) correction then derives df_obs internally from df_com
+#              (obs = FALSE, default). If instead you already supply df_obs, set
+#              obs = TRUE. The minimum supplied df is used (most conservative:
+#              the smaller the df, the stronger the Barnard–Rubin adjustment,
+#              which is monotonic). Otherwise df = Inf and CIs use a normal approx.
 #   conf.level: confidence level for CI bounds (default 0.95).
+#   obs:       FALSE (default) = supplied dfs are df_com and df_obs is derived;
+#              TRUE = supplied dfs are already df_obs (legacy behaviour).
 # Output columns:
 #   estimate, se, df, lower, upper, t, p, fmi, m
 # NA estimates/SEs are dropped before pooling. m < 2 returns NA-filled tibble.
-pool_rubin <- function(estimates, ses, dfs = NULL, conf.level = 0.95) {
+pool_rubin <- function(estimates, ses, dfs = NULL, conf.level = 0.95, obs = FALSE) {
   valid <- !is.na(estimates) & !is.na(ses)
   estimates <- estimates[valid]
   ses       <- ses[valid]
@@ -242,13 +263,24 @@ pool_rubin <- function(estimates, ses, dfs = NULL, conf.level = 0.95) {
   fmi      <- if (total_v > 0) ((1 + 1/m) * b) / total_v else NA_real_
 
   # Barnard–Rubin combined df (only if per-imputation df values are finite)
+  # FIX TO TR COMMENT: use the MINIMUM supplied df (most conservative), warn if the
+  # supplied dfs differ, and derive df_obs from the complete-data df (df_com)
+  # unless obs = TRUE (in which case the supplied df is treated as df_obs).
   has_df <- !is.null(dfs) && length(dfs) > 0 &&
             all(!is.na(dfs)) && all(is.finite(dfs)) && all(dfs > 0)
   if (has_df) {
-    df_obs <- mean(dfs)
+    if (length(unique(dfs)) != 1)
+      warning("Different dfs given for the different estimates. Minimum df used.")
+    df_com <- min(dfs)
+    if (!isTRUE(obs)) {
+      lambda <- if (total_v > 0) ((1 + 1/m) * b) / total_v else 0
+      df_obs <- ((df_com + 1) / (df_com + 3)) * df_com * (1 - lambda)
+    } else {
+      df_obs <- df_com
+    }
     r      <- if (ubar > 0) (1 + 1/m) * b / ubar else 0
     df_old <- if (r > 0) (m - 1) * (1 + 1/r)^2 else Inf
-    df     <- if (is.finite(df_old)) 1 / (1/df_old + 1/df_obs) else df_obs
+    df     <- if (is.finite(df_old)) (df_old * df_obs) / (df_old + df_obs) else df_old
   } else {
     df <- Inf
   }

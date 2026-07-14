@@ -471,6 +471,10 @@ for (cand in candidates) {
   # Test 2: Does it predict baseline outcomes?
   cat("Test 2: Predicts baseline outcomes?\n")
   bl <- df %>% filter(Time == "Baseline")
+  # FIX TO TR COMMENT: if the candidate variable has its own missings, the base and full
+  # models would be fit on different row sets, making anova() invalid. Drop rows
+  # with a missing candidate so both models use the same observations.
+  bl <- bl[!is.na(bl[[cand]]), ]
   for (item_name in c("PHQ_1", "GAD_1", "SWEMBS_1")) {
     tryCatch({
       mod_base <- lm(as.formula(paste(item_name, "~ Condition + Age + Gender")), data = bl)

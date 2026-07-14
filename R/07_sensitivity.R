@@ -105,7 +105,7 @@ for (out_name in names(outcomes)) {
       geom_line(linewidth = 0.8) +
       geom_point(size = 2.5) +
       geom_errorbar(aes(ymin = lower.CL, ymax = upper.CL),
-                    width = 0.3, linewidth = 0.5, color = "#555555") +
+                    width = 0.3, linewidth = 0.5) +
       scale_color_shamiri +
       scale_x_continuous(breaks = c(0, 2, 4, 8),
                          labels = c("0\n(BL)", "2\n(Mid)", "4\n(End)", "8\n(FU)")) +
@@ -238,7 +238,7 @@ for (out_name in names(cc_clinical_defs)) {
       geom_line(linewidth = 0.8) +
       geom_point(size = 2.5) +
       geom_errorbar(aes(ymin = lower.CL, ymax = upper.CL),
-                    width = 0.3, linewidth = 0.5, color = "#555555") +
+                    width = 0.3, linewidth = 0.5) +
       scale_color_shamiri +
       scale_x_continuous(breaks = c(0, 2, 4, 8),
                          labels = c("0\n(BL)", "2\n(Mid)", "4\n(End)", "8\n(FU)")) +

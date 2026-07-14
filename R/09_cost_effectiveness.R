@@ -74,52 +74,29 @@ COSTS <- list(
   )
 )
 
-# ---- Historical cost trajectory (from Shamiri micro-costing data) ----
-# Phase 1 (May–Dec 2022):   2,269 users,  $16.07/student (centralized only)
-# Phase 2 (Jan–Jun 2023):  19,427 users,  $11.12/student (the RCT, centralized)
-# Phase 3 (Oct 2023–Aug 2024): 70,965 users, $7.80/student (centralized)
-# Term 2 2025 (Shamiri hubs only): 16,035 users, $9.70/student
-# Term 2 2025 (Shamiri + 6 partners): 47,947 users, $8.88/student
-# FY22/23: $11.90/user (14,118 users)
-# FY23/24: $8.12/user (78,543 users)
-#
-# Key trend: ~51% cost reduction from Phase 1 ($16.07) to Phase 3 ($7.80)
-# as user base grew 31× (2,269 → 70,965). Decentralized partner model at
-# scale (47,947 users) costs $8.88/student — 20% cheaper than the RCT.
-
-COST_HISTORY <- tibble(
-  phase = c("Phase 1", "Phase 2 (RCT)", "Phase 3", "T2 2025 (hubs)", "T2 2025 (hubs+partners)"),
-  period = c("May-Dec 2022", "Jan-Jun 2023", "Oct 2023-Aug 2024", "Jan-Oct 2025", "Jan-Oct 2025"),
-  users = c(2269, 19427, 70965, 16035, 47947),
-  cost_per_student = c(16.07, 11.12, 7.80, 9.70, 8.88)
-)
-
-cat("\nHistorical cost trajectory:\n")
-print(COST_HISTORY)
+# (Historical cost trajectory lives only in the EXPLORATORY learning-curve
+# block below, 9.1c, as that projection's input — not a reported CEA output.)
 
 # ---- Cost scenarios for sensitivity analysis ----
 # All scenarios define C and D costs for the C vs D ICER computation
 
+# Two data-grounded cost regimes drive the reported CEA:
+#   PRIMARY   — Base case: the 2023 within-trial micro-costing (what the RCT
+#               actually cost). This carries the cost-effectiveness claims.
+#   SECONDARY — At-scale (2025 observed): real operational per-user costs from
+#               Term 2 2025 (Shamiri hubs vs hubs + 6 partners). This is observed
+#               data, NOT a projection, and it flips the C-vs-D cost ordering
+#               (decentralized becomes cheaper at operating scale).
+# Forward-looking extrapolation lives only in the EXPLORATORY learning-curve
+# block below (9.1c) — internal, and NOT part of the reported CEA.
 COST_SCENARIOS <- list(
   "Base case (2023 RCT)" = list(
-    C = 11.12,
-    D = 12.46
+    C = 11.12,          # centralized, within-trial micro-costing
+    D = 12.46           # decentralized, within-trial micro-costing
   ),
-  "Observed scale-up (Phase 3)" = list(
-    C = 7.80,           # actual Phase 3 cost, centralized delivery
-    D = 7.80            # assume equivalent at scale
-  ),
-  "Decentralized at scale (T2 2025)" = list(
-    C = 9.70,           # Shamiri hub-only cost, T2 2025
-    D = 8.88            # Shamiri + partners cost, T2 2025
-  ),
-  "Literature benchmark" = list(
-    C = 15.17,          # Haller et al. (2023) Shamiri Digital
-    D = 15.17           # assume equivalent delivery cost
-  ),
-  "Optimistic projection (~100K users)" = list(
-    C = 7.80 * 0.85,   # 15% further reduction from Phase 3
-    D = 8.88 * 0.85     # 15% further reduction from T2 2025
+  "At-scale (2025 observed)" = list(
+    C = 9.70,           # Shamiri hub-only cost, T2 2025 (16,035 users)
+    D = 8.88            # Shamiri + 6 partners cost, T2 2025 (47,947 users)
   )
 )
 
@@ -304,6 +281,100 @@ for (sc_name in names(COST_SCENARIOS)) {
   cat(sprintf("  %s: C = $%.2f, D = $%.2f, Δ = $%.2f\n",
               sc_name, sc$C, sc$D, sc$C - sc$D))
 }
+
+# =============================================================================
+# 9.1c EXPLORATORY — Cost learning-curve projection to scale (INTERNAL ONLY)
+# =============================================================================
+# NOT FOR THE MANUSCRIPT. Strategy / funder-facing extrapolation only, kept in
+# this script for now so its inputs stay consistent with the CEA above. This is
+# an experience-curve (Wright's law) fit to Shamiri's OWN historical per-user
+# cost as delivery volume has grown, projected to a 500k-youth scale target.
+#
+# Caveats (why this is exploratory, not a reported result):
+#   - COST_HISTORY figures are per-period snapshots, not strictly cumulative
+#     volume; a formal experience-curve fit would use cumulative users.
+#   - It assumes historical cost drivers keep behaving as they have (partner
+#     model scales, no new fixed costs). Indicative only.
+cat("\n=== 9.1c EXPLORATORY: cost learning-curve projection (INTERNAL, not for manuscript) ===\n")
+
+# Exploratory INPUT ONLY: Shamiri historical per-user cost vs delivery volume.
+# These phase snapshots exist solely to fit the learning curve below; they are
+# NOT part of the reported CEA (base case + 2025 observed).
+COST_HISTORY <- tibble(
+  phase  = c("Phase 1", "Phase 2 (RCT)", "Phase 3", "T2 2025 (hubs)", "T2 2025 (hubs+partners)"),
+  period = c("May-Dec 2022", "Jan-Jun 2023", "Oct 2023-Aug 2024", "Jan-Oct 2025", "Jan-Oct 2025"),
+  users  = c(2269, 19427, 70965, 16035, 47947),
+  cost_per_student = c(16.07, 11.12, 7.80, 9.70, 8.88)
+)
+
+lc_data <- COST_HISTORY %>% filter(users > 0, cost_per_student > 0)
+
+# Empirical learning rate from a log-log fit (cost multiplier per doubling)
+lc_fit   <- lm(log(cost_per_student) ~ log(users), data = lc_data)
+lc_slope <- unname(coef(lc_fit)[2])
+lc_rate  <- 2^lc_slope                         # e.g. 0.86 => cost is 86% per doubling
+cat(sprintf("Empirical experience curve: slope = %.3f  ->  learning rate ~%.0f%% (%.0f%% cost drop per doubling)\n",
+            lc_slope, 100 * lc_rate, 100 * (1 - lc_rate)))
+
+# Anchor the projection on the largest observed operating point (Phase 3)
+lc_anchor_users <- 70965
+lc_anchor_cost  <- 7.80
+lc_target_users <- 500000
+
+project_cost <- function(rate, u0, c0, u1) c0 * rate^(log2(u1 / u0))
+
+# Fit-based projection to the 500k target
+lc_proj_fit <- exp(predict(lc_fit, newdata = data.frame(users = lc_target_users)))
+cat(sprintf("Fit-based projection: $%.2f per user at %s users.\n",
+            lc_proj_fit, format(lc_target_users, big.mark = ",")))
+
+# Sensitivity fan across plausible learning rates (anchored at Phase 3)
+lc_fan <- tibble(
+  learning_rate = c(0.80, 0.85, round(lc_rate, 2), 0.90),
+  label         = c("Fast (80%)", "Mid (85%)",
+                    sprintf("Empirical (~%.0f%%)", 100 * lc_rate), "Slow (90%)")
+) %>%
+  mutate(proj_cost_at_500k = project_cost(learning_rate, lc_anchor_users,
+                                          lc_anchor_cost, lc_target_users))
+cat(sprintf("\nAnchor: $%.2f/user at %s users (Phase 3). Sensitivity fan to %s users:\n",
+            lc_anchor_cost, format(lc_anchor_users, big.mark = ","),
+            format(lc_target_users, big.mark = ",")))
+print(lc_fan)
+
+# Affordability reference (parent willingness-to-pay; KSH_PER_USD from above)
+lc_wtp_floor  <- 500  / KSH_PER_USD    # ~$3.85, 88% affordability threshold
+lc_wtp_median <- 2000 / KSH_PER_USD    # ~$15.38, parent median WTP
+cat(sprintf("\nAffordability: parent 88%% floor ~$%.2f, median WTP ~$%.2f.\n",
+            lc_wtp_floor, lc_wtp_median))
+cat(sprintf("The $5/user @ 500k aspiration sits ~$%.2f above the 88%% floor and ~$%.2f below median WTP.\n",
+            5 - lc_wtp_floor, lc_wtp_median - 5))
+
+# Exploratory plot: observed points + fitted curve extended to the target
+tryCatch({
+  lc_curve <- tibble(users = exp(seq(log(min(lc_data$users)),
+                                     log(lc_target_users), length.out = 120))) %>%
+    mutate(cost = exp(predict(lc_fit, newdata = data.frame(users = users))))
+  p_lc <- ggplot() +
+    geom_line(data = lc_curve, aes(x = users, y = cost),
+              color = SHAMIRI_LILAC, linewidth = 1) +
+    geom_point(data = lc_data, aes(x = users, y = cost_per_student),
+               color = SHAMIRI_NAVY, size = 3) +
+    geom_hline(yintercept = 5, linetype = "dashed", color = SHAMIRI_MAGENTA) +
+    annotate("text", x = min(lc_data$users), y = 5, label = "$5 target",
+             vjust = -0.6, hjust = 0, color = SHAMIRI_MAGENTA,
+             family = "Urbanist", size = 4) +
+    scale_x_log10(labels = scales::comma) +
+    labs(title = "EXPLORATORY: cost learning curve (internal — not for manuscript)",
+         subtitle = sprintf("~%.0f%% learning rate; fit projected to %s users",
+                            100 * lc_rate, format(lc_target_users, big.mark = ",")),
+         x = "Users (log scale)", y = "Cost per user (USD)")
+  save_plot("09_EXPLORATORY_learning_curve.png", p_lc,
+            width = FIG_WIDTH, height = FIG_HEIGHT)
+  cat("Saved 09_EXPLORATORY_learning_curve.png (internal exploratory figure).\n")
+}, error = function(e) cat(sprintf("Learning-curve plot skipped: %s\n", conditionMessage(e))))
+
+saveRDS(lc_fan, file.path(DIR_OUTPUT, "09_EXPLORATORY_learning_curve.rds"))
+cat("Saved 09_EXPLORATORY_learning_curve.rds (internal exploratory output).\n")
 
 # ---- Clinical benchmarks ----
 cat("\nClinical benchmarks:\n")
@@ -560,11 +631,11 @@ print(scenario_icer_table)
 # =============================================================================
 # 9.5 Bootstrapped Uncertainty Estimation (C vs D only)
 # =============================================================================
-cat("\n=== 9.5 Bootstrap (2,000 replicates) ===\n")
+cat("\n=== 9.5 Bootstrap (1,000 replicates) ===\n")
 cat("This may take several minutes...\n")
 
 set.seed(54021)
-N_BOOT <- 2000
+N_BOOT <- 1000
 
 boot_results <- list()
 
@@ -683,7 +754,7 @@ for (out_name in names(outcomes)) {
       geom_point(aes(x = mean(delta_effects, na.rm = TRUE), y = dc_fixed),
                  color = SHAMIRI_MAGENTA, size = 3, shape = 18) +
       labs(title = sprintf("CE Plane: %s at %s (C vs D)", out_name, tp),
-           subtitle = "Centralized vs Decentralized (2,000 bootstrap replicates)",
+           subtitle = "Centralized vs Decentralized (1,000 bootstrap replicates)",
            x = "Δ Effect (symptom points: C − D, positive = C better)",
            y = "Δ Cost (USD: C − D)") +
       annotate("text", x = Inf, y = Inf, label = "NE\n(trade-off)",
@@ -883,23 +954,17 @@ structural_scenarios <- list(
     eff_multiplier = 1.0,
     description = "2023 RCT costs, observed effects"
   ),
-  "Observed Phase 3 costs, same effect" = list(
-    cost_C = COST_SCENARIOS[["Observed scale-up (Phase 3)"]]$C,
-    cost_D = COST_SCENARIOS[["Observed scale-up (Phase 3)"]]$D,
+  "At-scale 2025 (observed), same effect" = list(
+    cost_C = COST_SCENARIOS[["At-scale (2025 observed)"]]$C,
+    cost_D = COST_SCENARIOS[["At-scale (2025 observed)"]]$D,
     eff_multiplier = 1.0,
-    description = "Actual Phase 3 costs at 70,965 users"
+    description = "2025 hub vs hub+partner costs (16,035 vs 47,947 users)"
   ),
-  "Phase 3 costs, 25% effect decay" = list(
-    cost_C = COST_SCENARIOS[["Observed scale-up (Phase 3)"]]$C,
-    cost_D = COST_SCENARIOS[["Observed scale-up (Phase 3)"]]$D,
+  "At-scale 2025, 25% effect decay" = list(
+    cost_C = COST_SCENARIOS[["At-scale (2025 observed)"]]$C,
+    cost_D = COST_SCENARIOS[["At-scale (2025 observed)"]]$D,
     eff_multiplier = 0.75,
-    description = "Scale-up with reduced fidelity"
-  ),
-  "T2 2025 decentralized, same effect" = list(
-    cost_C = COST_SCENARIOS[["Decentralized at scale (T2 2025)"]]$C,
-    cost_D = COST_SCENARIOS[["Decentralized at scale (T2 2025)"]]$D,
-    eff_multiplier = 1.0,
-    description = "2025 hub vs hub+partner costs at 47,947 users"
+    description = "At-scale costs with reduced fidelity (stress test)"
   ),
   "3% annual discount (3yr horizon)" = list(
     cost_C = cost_C * (1 + 0.03)^3,
@@ -959,23 +1024,20 @@ cat(sprintf("  Decentralized: $%.2f (%.0f%% of Shamiri Digital benchmark)\n",
 cat(sprintf("  Centralized is $%.2f cheaper at the RCT stage.\n", abs(delta_cost)))
 cat(sprintf("  Both arms are well below the Haller et al. (2023) benchmark of $15.17/student.\n"))
 
-cat("\n--- Observed cost trajectory ---\n")
-cat("  Phase 1 (2,269 users):    $16.07/student\n")
-cat("  Phase 2/RCT (19,427):     $11.12/student  (-31%)\n")
-cat("  Phase 3 (70,965):         $7.80/student   (-51% from Phase 1)\n")
-cat("  T2 2025 hubs (16,035):    $9.70/student\n")
-cat("  T2 2025 hubs+partners (47,947): $8.88/student\n")
-cat("  Empirical learning curve: ~50% cost reduction with 31× scale increase.\n")
+cat("\n--- Cost regimes (reported CEA) ---\n")
+cat(sprintf("  Base case (2023 RCT):     C $%.2f / D $%.2f per student\n", 11.12, 12.46))
+cat(sprintf("  At-scale (2025 observed): C $%.2f / D $%.2f per student\n", 9.70, 8.88))
+cat("  (Forward learning-curve projection is exploratory/internal only — see 9.1c.)\n")
 
 cat("\n--- Parent willingness-to-pay (Enoomatasiani BDM study, n=97) ---\n")
 cat(sprintf("  Median parent WTP: Ksh 2,000 (~$%.2f)\n", 2000 / KSH_PER_USD))
 cat(sprintf("  Adjusted mean WTP (6K cap): Ksh 2,162 (~$%.2f)\n", 2162 / KSH_PER_USD))
 cat(sprintf("  Adjusted mean WTP (10K cap): Ksh 2,499 (~$%.2f)\n", 2499 / KSH_PER_USD))
 cat(sprintf("  88%% willing to pay ≥ Ksh 500 (~$%.2f)\n", 500 / KSH_PER_USD))
-cat(sprintf("  Parent median WTP ($%.2f) exceeds program cost at scale ($%.2f, Phase 3)\n",
-            2000 / KSH_PER_USD, 7.80))
-cat(sprintf("  → WTP-to-cost ratio: %.1f:1 (median WTP / Phase 3 cost)\n",
-            (2000 / KSH_PER_USD) / 7.80))
+cat(sprintf("  Parent median WTP ($%.2f) exceeds program cost at scale ($%.2f, 2025 observed)\n",
+            2000 / KSH_PER_USD, 8.88))
+cat(sprintf("  → WTP-to-cost ratio: %.1f:1 (median WTP / 2025 at-scale cost)\n",
+            (2000 / KSH_PER_USD) / 8.88))
 cat("  Note: 69% earn <Ksh 10,000/month — WTP may overstate ability to pay.\n")
 cat("  Focus groups: Parents value safe space for teens; many requested financial support.\n")
 

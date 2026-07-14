@@ -368,7 +368,7 @@ for (sub_name in names(subsample_defs)) {
       geom_line(linewidth = 0.8) +
       geom_point(size = 2.5) +
       geom_errorbar(aes(ymin = lower.CL, ymax = upper.CL),
-                    width = 0.3, linewidth = 0.5, color = "#555555") +
+                    width = 0.3, linewidth = 0.5) +
       scale_color_shamiri +
       scale_x_continuous(breaks = c(0, 2, 4, 8),
                          labels = c("0\n(BL)", "2\n(Mid)", "4\n(End)", "8\n(FU)")) +
@@ -494,6 +494,37 @@ for (scale in c("PHQ", "GAD")) {
 cat("\n=== Saving Step 6 outputs ===\n")
 
 saveRDS(subsample_results, file.path(DIR_OUTPUT, "step6_clinical_results.rds"))
+
+# --- Also export human-readable CSVs of the key clinical effect sizes ---
+# (within-arm pre-post d and between-arm dppc2), flattened across subsamples.
+# These mirror the contents of step6_clinical_results.rds in plain text so the
+# clinical H1 effect sizes can be inspected without loading the .rds in R.
+within_export <- list()
+dppc2_export  <- list()
+for (sub_name in names(subsample_results)) {
+  sub_result <- subsample_results[[sub_name]]
+  for (out_key in setdiff(names(sub_result), "sub_sizes")) {
+    res <- sub_result[[out_key]]
+    if (!is.null(res$within_es) && nrow(res$within_es) > 0) {
+      within_export[[paste(sub_name, out_key)]] <-
+        res$within_es %>% mutate(Subsample = sub_name, Outcome = out_key, .before = 1)
+    }
+    if (!is.null(res$dppc2) && nrow(res$dppc2) > 0) {
+      dppc2_export[[paste(sub_name, out_key)]] <-
+        res$dppc2 %>% mutate(Subsample = sub_name, Outcome = out_key, .before = 1)
+    }
+  }
+}
+if (length(within_export) > 0) {
+  write.csv(bind_rows(within_export),
+            file.path(DIR_OUTPUT, "step6_within_es.csv"), row.names = FALSE)
+  cat("Wrote step6_within_es.csv\n")
+}
+if (length(dppc2_export) > 0) {
+  write.csv(bind_rows(dppc2_export),
+            file.path(DIR_OUTPUT, "step6_dppc2.csv"), row.names = FALSE)
+  cat("Wrote step6_dppc2.csv\n")
+}
 
 cat("Step 6 results saved.\n")
 cat("\n=== Step 6 Complete ===\n")

@@ -141,6 +141,14 @@ for (item in c(all_outcome_items, "PHQ_Functioning", "GAD_Functioning")) {
   }
 }
 
+# TR (fallback): much of the logged-event noise comes from the multilevel model
+# (2l.pmm) with only 7 schools' worth of clustering. If instability persists
+# after the total-predictor fix, try plain "pmm" (with Participant_ID/school as
+# ordinary predictors) — simpler and more stable. Uncomment to switch:
+# for (item in c(all_outcome_items, "PHQ_Functioning", "GAD_Functioning")) {
+#   if (item %in% names(meth)) meth[item] <- "pmm"
+# }
+
 # Composite totals: passive imputation (computed from items each iteration)
 # These serve as auxiliary predictors for item imputation, improving
 # convergence of 2l.pmm — same approach as our working IMPUTATION.R.
@@ -157,17 +165,19 @@ if ("Form" %in% names(meth) && any(is.na(df_imp$Form))) {
 }
 
 # Demographics
-if ("Age" %in% names(meth) && any(is.na(df_imp$Age))) {
-  meth["Age"] <- "pmm"
-} else {
-  meth["Age"] <- ""
-}
-
-if ("Gender" %in% names(meth) && any(is.na(df_imp$Gender))) {
-  meth["Gender"] <- "logreg"
-} else {
-  meth["Gender"] <- ""
-}
+# FIX TO TR COMMENT: do NOT impute Age and Gender.
+#  (a) Ethically, assigning an age/gender (identity attributes) to a child is
+#      questionable; and
+#  (b) they are baseline (pre-randomisation) covariates, so if their
+#      missingness is independent of the outcome, leaving them missing does not
+#      bias the final models (it only costs some listwise deletions in 05).
+# They are still retained as PREDICTORS for other imputations and in the final
+# models. Method "" = not imputed.
+# NOTE (verify on run): mice prefers complete predictors. If incomplete Age/
+# Gender predictors trigger logged events, either accept the listwise deletion
+# or drop them as predictors only where incomplete.
+meth["Age"]    <- ""
+meth["Gender"] <- ""
 
 if (INCLUDE_GAD_CHECK && "GAD_Check" %in% names(meth)) {
   meth["GAD_Check"] <- "pmm"
@@ -204,6 +214,54 @@ for (v in no_impute) {
   pred[v, ] <- 0
 }
 
+# -----------------------------------------------------------------------------
+# FIX TO TR COMMENT (main): remove the passively-imputed composite TOTALS as PREDICTORS.
+# Each *_total is a deterministic sum of its items and is passively imputed, so
+# using it to predict those same items creates a circular, collinear feedback
+# loop. This is the likely cause of the rank-deficient fits, the many logged
+# events, and the slow-mixing / drifting / jumping chains seen in the trace
+# plots. The totals are STILL imputed passively (kept in `meth`); they are just
+# no longer predictors of other variables.
+for (tot in c("PHQ_total", "GAD_total", "SWEMWBS_total")) {
+  if (tot %in% colnames(pred)) pred[, tot] <- 0
+}
+
+# FIX TO TR COMMENT: Age and Gender are not imputed (meth = "" above). MICE cannot use an
+# incomplete variable as a predictor without imputing it — leaving them as
+# predictor COLUMNS makes the item imputations fail (NAs cascade to every row
+# whose Age/Gender is missing). So we zero BOTH their predictor rows (nothing
+# imputes them) AND their predictor columns (they don't predict other variables).
+# They stay in the dataset with their original NAs and are used as covariates in
+# the final models (05), where they cause only listwise deletion, as intended.
+# (If Age/Gender should instead INFORM the item imputation, impute them here and
+#  restore the original NA-containing values in the completed datasets afterwards.)
+for (v in intersect(c("Age", "Gender"), rownames(pred))) {
+  pred[v, ] <- 0   # not imputed
+  pred[, v] <- 0   # not used as a predictor of others
+}
+
+# FIX TO TR COMMENT: drop School_county as a PREDICTOR. County is perfectly determined by
+# School_Name (each school is in exactly one county), so keeping both makes the
+# county dummy rank-deficient. MICE silently drops it on every variable × every
+# iteration × every imputation — this is the sole source of the ~50,000 logged
+# events (all "out = School_countyMakueni"). Harmless for the imputations (PMM is
+# unaffected), but School_Name already carries the county information, so we
+# remove the redundant predictor to clear the log entirely.
+if ("School_county" %in% colnames(pred)) pred[, "School_county"] <- 0
+
+# -----------------------------------------------------------------------------
+# TR scaffolding (optional, for engineering the imputation model by hand).
+# If instability/logged events persist after the total-predictor fix, simplify
+# the model. quickpred() screens, for each target, the variables with real
+# predictive power; aim for ~15-30 predictors per target. Inspect and then set
+# selected predictors to 0 in `pred` MANUALLY (do not automate blindly).
+#   predos <- quickpred(df_imp, minpuc = 0.5, include = imp_vars)
+#   table(rowSums(predos))                 # predictors per target
+#   names(df_imp)[predos["GAD_1", ] == 1]  # inspect predictors for one target
+# To continue an existing imputation for more iterations without restarting:
+#   imp <- mice.mids(imp, maxit = 200)     # adds 200 more iterations
+# -----------------------------------------------------------------------------
+
 cat("Predictor matrix dimensions:", dim(pred), "\n")
 cat("Variables being imputed:", paste(names(meth)[meth != ""], collapse = ", "), "\n")
 
@@ -238,14 +296,18 @@ cat("\n--- Test imputation checks ---\n")
 # from participants with genuinely missing group leader IDs. It's excluded from
 # the predictor matrix and never imputed, so these NAs are expected and harmless.)
 test_na <- colSums(is.na(test_dat))
-expected_na_vars <- c("Group_Leader_ID_full")  # NAs here are OK
+# Group_Leader_ID_full has structural NAs (excluded from imputation); Age and
+# Gender are deliberately not imputed (FIX TO TR COMMENT), so residual NAs in them are
+# expected and harmless — they carry through to the final models as covariates.
+expected_na_vars <- c("Group_Leader_ID_full", "Age", "Gender")  # NAs here are OK
 test_na_vars <- test_na[test_na > 0 & !names(test_na) %in% expected_na_vars]
 if (length(test_na_vars) == 0) {
   cat("  PASS: No unexpected residual NAs in completed data.\n")
   # Report expected NAs for transparency
-  if (any(test_na[expected_na_vars] > 0, na.rm = TRUE)) {
-    cat(sprintf("  (Note: Group_Leader_ID_full has %d expected structural NAs — OK)\n",
-                test_na["Group_Leader_ID_full"]))
+  for (v in expected_na_vars) {
+    if (!is.na(test_na[v]) && test_na[v] > 0)
+      cat(sprintf("  (Note: %s has %d expected NAs — not imputed by design, OK)\n",
+                  v, test_na[v]))
   }
 } else {
   cat("  FAIL: Unexpected residual NAs detected:\n")
@@ -301,20 +363,31 @@ gc()
 # 3.3b Full Imputation
 # =============================================================================
 cat("\n=== 3.3b Running full MICE ===\n")
-cat("Parameters: m=50, maxit=20, method=2l.pmm (items) + passive (composites), seed=54021\n")
-cat("This may take 30-60 minutes depending on hardware...\n")
+# FIX TO TR COMMENT: maxit=20 was too low — chains had not converged (drift/jumps in the
+# trace plots). maxit is the key convergence lever; m mainly buys precision and
+# 50 was excessive (rule of thumb ~ percent missing, so 10-20 here). Reallocate
+# toward more iterations, fewer imputations. TUNE ON RUN: start by inspecting the
+# trace plots at this setting; if not yet stable, raise maxit (or continue with
+# mice.mids(imp, maxit = ...)) before trusting downstream results.
+cat("Parameters: m=15, maxit=500, method=2l.pmm (items) + passive (composites), seed=54021\n")
+cat("This may take a while — maxit=500 is generous for convergence...\n")
 
 t_start <- Sys.time()
 
 imp <- mice(
   data       = df_imp,
-  m          = 50,
-  maxit      = 20,
+  m          = 20,     # FIX TO TR COMMENT: between 10 (if compute-limited) and 20
+  maxit      = 100,    # FIX TO TR COMMENT: raised from 20; reduce once traces show convergence
   method     = meth,
   predictorMatrix = pred,
   seed       = 54021,
   printFlag  = TRUE
 )
+
+# FIX TO TR COMMENT: a high number of logged events is a red flag for a misspecified imputation
+# model. Inspect after running and simplify predictors if needed (see 3.2).
+cat(sprintf("Logged events: %d\n",
+            if (is.null(imp$loggedEvents)) 0L else nrow(imp$loggedEvents)))
 
 t_end <- Sys.time()
 cat(sprintf("Imputation completed in %.1f minutes\n",
@@ -374,11 +447,14 @@ add_derived_variables <- function(dat) {
 cat("Checking imputation completeness (imputation 1)...\n")
 check_raw <- mice::complete(imp, 1)
 na_counts <- colSums(is.na(check_raw))
-na_vars   <- na_counts[na_counts > 0]
+# Group_Leader_ID_full, Age and Gender are not imputed by design — their NAs are
+# expected. Only flag NAs elsewhere as a genuine problem.
+expected_na_full <- c("Group_Leader_ID_full", "Age", "Gender")
+na_vars   <- na_counts[na_counts > 0 & !names(na_counts) %in% expected_na_full]
 if (length(na_vars) == 0) {
-  cat("  All items fully imputed — no residual NAs.\n")
+  cat("  All imputed variables complete — no unexpected residual NAs.\n")
 } else {
-  cat("  WARNING: Residual NAs detected in completed data:\n")
+  cat("  WARNING: Unexpected residual NAs detected in completed data:\n")
   print(na_vars)
 }
 
@@ -388,7 +464,7 @@ completed_list <- lapply(1:imp$m, function(m_idx) {
   add_derived_variables(dat)
 })
 
-cat("Derived variables added to all 50 completed datasets.\n")
+cat(sprintf("Derived variables added to all %d completed datasets.\n", imp$m))
 
 # Spot-check: print range of baseline PHQ in imputation 1
 check1 <- completed_list[[1]]
@@ -445,9 +521,11 @@ for (sg in scale_groups) {
   n_cols  <- min(n_items, 4)
   n_rows  <- ceiling(n_items / n_cols)
 
+  # FIX TO TR COMMENT: plot(imp) draws BOTH a mean and an sd trace per item, so the layout
+  # needs twice the columns to show every panel (else panels are dropped).
   png(file.path(DIR_OUTPUT, sprintf("03_trace_%s.png", sg$tag)),
-      width = 3 * n_cols, height = 2.5 * n_rows, units = "in", res = FIG_DPI)
-  print(plot(imp, y = items_in_imp, layout = c(n_cols, n_rows),
+      width = 3 * 2 * n_cols, height = 2.5 * n_rows, units = "in", res = FIG_DPI)
+  print(plot(imp, y = items_in_imp, layout = c(2 * n_cols, n_rows),
        main = sprintf("Trace plots — %s items", sg$label)))
   dev.off()
   cat(sprintf("  %s: %d items → 03_trace_%s.png\n", sg$label, n_items, sg$tag))
@@ -576,7 +654,7 @@ cat("Saved: imp_mice_object.rds\n")
 
 # Save completed datasets with derived variables
 saveRDS(completed_list, file.path(DIR_OUTPUT, "completed_datasets.rds"))
-cat("Saved: completed_datasets.rds (list of 50 completed data frames)\n")
+cat(sprintf("Saved: completed_datasets.rds (list of %d completed data frames)\n", imp$m))
 
 # Save imputation specification for documentation
 imp_spec <- list(
@@ -593,6 +671,6 @@ imp_spec <- list(
 saveRDS(imp_spec, file.path(DIR_OUTPUT, "imp_specification.rds"))
 
 cat("\n=== Step 3 Complete ===\n")
-cat(sprintf("50 imputed datasets with derived variables saved.\n"))
+cat(sprintf("%d imputed datasets with derived variables saved.\n", imp$m))
 cat(sprintf("Total runtime: %.1f minutes\n",
   as.numeric(difftime(t_end, t_start, units = "mins"))))

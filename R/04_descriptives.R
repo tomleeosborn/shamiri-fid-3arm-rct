@@ -96,6 +96,10 @@ for (v in cont_vars) {
   table1_rows[[v]] <- row_data
 }
 
+# FIX TO TR COMMENT (interpretation): these baseline balance tests are run across many
+# variables. At alpha = 0.05 we expect ~5% of them (roughly 1 in 17) to be
+# "significant" by chance even under perfect balance. So a single significant
+# result does not by itself indicate imbalance — read the set as a whole.
 for (v in cat_vars) {
   counts <- baseline %>%
     filter(!is.na(.data[[v]])) %>%
@@ -122,12 +126,18 @@ for (v in cat_vars) {
 
 # Panel D: Baseline clinical scores
 cat("\n--- Panel D: Baseline Clinical Scores ---\n")
+# FIX TO TR COMMENT: the elevated-symptom counts previously read PHQ_total /
+# GAD_total AFTER those names had been reassigned to formatted strings by
+# describe_continuous() earlier in the SAME summarise() — so the >= 10 tests ran
+# on a scalar string, producing the spurious "1 (100%)" TR flagged. The M(SD)
+# summaries are now written to distinct *_MSD columns so the elevation counts
+# operate on the original numeric vectors within each Condition group.
 clinical_summary <- baseline %>%
   group_by(Condition) %>%
   summarise(
-    PHQ_total     = describe_continuous(PHQ_total),
-    GAD_total     = describe_continuous(GAD_total),
-    SWEMWBS_total = describe_continuous(SWEMWBS_total),
+    PHQ_MSD       = describe_continuous(PHQ_total),
+    GAD_MSD       = describe_continuous(GAD_total),
+    SWEMWBS_MSD   = describe_continuous(SWEMWBS_total),
     PHQ_elevated  = sprintf("%d (%.2f%%)",
                              sum(PHQ_total >= 10, na.rm = TRUE),
                              100 * mean(PHQ_total >= 10, na.rm = TRUE)),
@@ -484,7 +494,7 @@ for (outcome in outcome_vars) {
     geom_line(linewidth = 0.8) +
     geom_point(size = 2.5) +
     geom_errorbar(aes(ymin = ci_lower, ymax = ci_upper),
-                  width = 0.3, linewidth = 0.5, color = "#555555") +
+                  width = 0.3, linewidth = 0.5) +
     scale_color_shamiri +
     scale_x_continuous(breaks = c(0, 2, 4, 8),
                        labels = c("0\n(Baseline)", "2\n(Midpoint)",
@@ -515,3 +525,9 @@ saveRDS(list(
 
 cat("Step 4 results saved.\n")
 cat("\n=== Step 4 Complete ===\n")
+
+impX <- readRDS("output/imp_mice_object.rds")
+nrow(impX$loggedEvents)
+table(impX$loggedEvents$meth)   # which imputation method is logging
+table(impX$loggedEvents$out)    # what's being dropped (usually collinear cols)
+head(impX$loggedEvents, 20)

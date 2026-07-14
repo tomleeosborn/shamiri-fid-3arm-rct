@@ -52,6 +52,21 @@ tryCatch({
 }, error = function(e) {
   cat(sprintf("VIF check failed: %s\n", conditionMessage(e)))
 })
+# FIX TO TR COMMENT: high VIF on Time, Condition, and their interaction is
+# expected here — it is an artefact of the unbalanced design (interaction terms
+# are collinear with their main effects), not true predictor redundancy. TR
+# suggested confirming this by also fitting the ADDITIVE model (Time + Condition,
+# no interaction); we do that below and print its VIFs, which should drop to
+# ~1–2, demonstrating the inflation was interaction-induced, not real redundancy.
+tryCatch({
+  mod_add <- lmer(PHQ_total ~ Time + Condition + Baseline_PHQ + Age_c + Form + Gender +
+                    (1 | Participant_ID) + (1 | Group_Leader_ID_full) + (1 | School_Name),
+                  data = dat1, REML = FALSE)
+  cat("\nAdditive-model VIFs (Time + Condition, no interaction) — TR robustness check:\n")
+  print(performance::check_collinearity(mod_add))
+}, error = function(e) {
+  cat(sprintf("Additive-model VIF check failed: %s\n", conditionMessage(e)))
+})
 
 # =============================================================================
 # 5.1–5.2 Fit primary models and pool
@@ -72,6 +87,11 @@ for (out_name in names(outcomes)) {
   )
   form <- as.formula(formula_str)
   cat(sprintf("Formula: %s\n", formula_str))
+  # FIX TO TR COMMENT: with the Time * Condition interaction, individual raw coefficients
+  # (e.g. a specific Condition at a specific Time) are PARTIAL effects and must
+  # be read together with the corresponding main effects — do not interpret an
+  # interaction coefficient standalone. Interpretation below is done on the
+  # estimated marginal means / contrasts (emmeans), which handle this correctly.
 
   # Fit model in each imputed dataset
   fits <- lapply(seq_along(completed), function(m) {
@@ -178,6 +198,21 @@ for (out_name in names(outcomes)) {
 
   cat(sprintf("\n%s: Pairwise contrasts (FDR-adjusted):\n", out_name))
   print(contrasts_pooled)
+
+  # FIX TO TR COMMENT: imputation-pooling quality check via the between/within variance
+  # ratio r = (1+1/m)*b / ubar, recovered here from the fmi returned by
+  # pool_rubin (r = fmi/(1-fmi)). r >> 1 means between-imputation variability
+  # dominates within-imputation sampling variance — a sign the imputation is
+  # unstable and/or m is too small. At this sample size it should be small.
+  if ("fmi" %in% names(contrasts_pooled)) {
+    bw_ratio <- with(contrasts_pooled, fmi / (1 - fmi))
+    cat(sprintf("%s: B/W variance ratio (r) — max %.3f, median %.3f (fmi max %.3f)\n",
+                out_name, max(bw_ratio, na.rm = TRUE),
+                median(bw_ratio, na.rm = TRUE),
+                max(contrasts_pooled$fmi, na.rm = TRUE)))
+    if (any(bw_ratio > 1, na.rm = TRUE))
+      cat("  NOTE: r > 1 for some contrasts — inspect imputation stability.\n")
+  }
 
   # ---- 5.4 Effect sizes ----
   cat(sprintf("\n--- %s: Effect sizes ---\n", out_name))
@@ -386,7 +421,7 @@ for (out_name in names(outcomes)) {
     geom_line(linewidth = 0.8) +
     geom_point(size = 2.5) +
     geom_errorbar(aes(ymin = lower.CL, ymax = upper.CL),
-                  width = 0.3, linewidth = 0.5, color = "#555555") +
+                  width = 0.3, linewidth = 0.5) +
     scale_color_shamiri +
     scale_x_continuous(breaks = c(0, 2, 4, 8),
                        labels = c("0\n(Baseline)", "2\n(Midpoint)",
@@ -419,7 +454,7 @@ p_combined <- ggplot(combined_emm,
   geom_line(linewidth = 0.8) +
   geom_point(size = 2) +
   geom_errorbar(aes(ymin = lower.CL, ymax = upper.CL),
-                width = 0.3, linewidth = 0.4, color = "#555555") +
+                width = 0.3, linewidth = 0.4) +
   facet_wrap(~ Outcome, scales = "free_y", ncol = 3) +
   scale_color_shamiri +
   scale_x_continuous(breaks = c(0, 2, 4, 8),
@@ -480,7 +515,10 @@ p_dppc2 <- ggplot(all_dppc2,
   labs(title = "Between-Arm Effect Sizes (dppc2)",
        subtitle = "Positive = intervention better than TAU (PHQ/GAD: reversed; SWEMWBS: raw)",
        x = "dppc2", y = NULL, color = "Outcome") +
-  theme(legend.position = "bottom")
+  theme(legend.position = "bottom") +
+  # FIX TO TR COMMENT: facet the forest by outcome so PHQ / GAD / SWEMWBS each
+  # get their own panel; free_y + space = "free" drops the empty rows TR noted.
+  facet_grid(rows = vars(Outcome), scales = "free_y", space = "free")
 
 save_plot("05_dppc2_forest_combined.png", p_dppc2,
           width = FIG_WIDTH_WIDE, height = FIG_HEIGHT_WIDE)
