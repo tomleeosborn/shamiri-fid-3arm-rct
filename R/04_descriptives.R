@@ -417,7 +417,7 @@ if (file.exists(imp_file)) {
       .groups = "drop"
     )
 
-  cat("\nImputed outcome means (averaged across 50 imputations):\n")
+  cat(sprintf("\nImputed outcome means (averaged across %d imputations):\n", length(completed)))
   print(imp_means, width = Inf)
 
   # Side-by-side comparison

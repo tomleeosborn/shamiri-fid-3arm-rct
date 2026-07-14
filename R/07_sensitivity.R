@@ -464,7 +464,7 @@ for (out_name in names(outcomes)) {
                                   "Many times" = SHAMIRI_MAGENTA)) +
     labs(title = sprintf("%s by Spillover Level (TAU at Endpoint)",
                          gsub("_total", "", out_info$total)),
-         subtitle = "Pooled across 50 imputations",
+         subtitle = sprintf("Pooled across %d imputations", length(completed)),
          x = "Self-Reported Spillover Level", y = sprintf("Mean %s", out_info$total)) +
     theme(legend.position = "none")
 

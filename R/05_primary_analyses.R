@@ -428,7 +428,7 @@ for (out_name in names(outcomes)) {
                                   "4\n(Endpoint)", "8\n(1-Mo FU)")) +
     labs(title = sprintf("%s: Estimated Marginal Means by Condition (ITT)",
                          gsub("_total", "", outcomes[[out_name]]$total)),
-         subtitle = "Pooled across 50 imputations (Rubin's rules)",
+         subtitle = sprintf("Pooled across %d imputations (Rubin's rules)", length(completed)),
          x = "Weeks Since Baseline",
          y = "Estimated Marginal Mean",
          color = "Condition")
@@ -460,7 +460,7 @@ p_combined <- ggplot(combined_emm,
   scale_x_continuous(breaks = c(0, 2, 4, 8),
                      labels = c("BL", "Mid", "End", "FU")) +
   labs(title = "Estimated Marginal Means by Condition and Outcome",
-       subtitle = "Pooled across 50 imputations (Rubin's rules)",
+       subtitle = sprintf("Pooled across %d imputations (Rubin's rules)", length(completed)),
        x = "Weeks Since Baseline", y = "Estimated Marginal Mean",
        color = "Condition")
 

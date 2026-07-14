@@ -306,7 +306,7 @@ if (!is.null(primary_res)) {
                                   ifelse(out_name == "GAD", "b", "c")),
                            label), style = "heading 2") %>%
       body_add_flextable(ft) %>%
-      body_add_par("Note. Estimates pooled across 50 multiply imputed datasets using Rubin's rules. Reference levels: Time = Baseline, Condition = Centralized.",
+      body_add_par(paste0("Note. Estimates pooled across ", length(completed), " multiply imputed datasets using Rubin's rules. Reference levels: Time = Baseline, Condition = Centralized."),
                    style = "Normal") %>%
       body_add_break()
   }
@@ -341,7 +341,7 @@ if (!is.null(primary_res)) {
                                   ifelse(out_name == "GAD", "b", "c")),
                            label), style = "heading 2") %>%
       body_add_flextable(ft) %>%
-      body_add_par("Note. EMMs pooled across 50 imputations. CIs are asymptotic (z-based).",
+      body_add_par(paste0("Note. EMMs pooled across ", length(completed), " imputations. CIs are asymptotic (z-based)."),
                    style = "Normal") %>%
       body_add_break()
   }
@@ -369,7 +369,7 @@ if (!is.null(primary_res)) {
     doc <- doc %>%
       body_add_par("Table 4d. Combined EMM Table (Supplement)", style = "heading 2") %>%
       body_add_flextable(ft) %>%
-      body_add_par("Note. EMMs pooled across 50 imputations (Rubin's rules). 3 outcomes × 4 timepoints × 3 conditions = 36 cells.",
+      body_add_par(paste0("Note. EMMs pooled across ", length(completed), " imputations (Rubin's rules). 3 outcomes × 4 timepoints × 3 conditions = 36 cells."),
                    style = "Normal") %>%
       body_add_break()
 
@@ -452,7 +452,7 @@ if (!is.null(primary_res)) {
                                   ifelse(out_name == "GAD", "b", "c")),
                            label), style = "heading 2") %>%
       body_add_flextable(ft) %>%
-      body_add_par("Note. Within-arm: pre-post Cohen's d (positive = improvement). Between-arm: dppc2 (positive = intervention better than TAU). Pooled across 50 imputations.",
+      body_add_par(paste0("Note. Within-arm: pre-post Cohen's d (positive = improvement). Between-arm: dppc2 (positive = intervention better than TAU). Pooled across ", length(completed), " imputations."),
                    style = "Normal") %>%
       body_add_break()
   }
